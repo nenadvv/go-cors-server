@@ -1,0 +1,8 @@
+# Binary
+cors-server
+
+# Origins file
+origins.txt
+
+# Environment overrides
+.env
