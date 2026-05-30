@@ -63,6 +63,26 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// --- IP whitelist ---
+	if len(h.cfg.AllowedIPs) > 0 {
+		clientIP := realIP(r)
+		if !h.ipAllowed(clientIP) {
+			h.errorf(w, http.StatusForbidden,
+				"IP address not allowed: %s", clientIP)
+			return
+		}
+	}
+
+	// --- API Key authentication ---
+	if h.cfg.APIKey != "" {
+		providedKey := r.Header.Get("X-Api-Key")
+		if providedKey != h.cfg.APIKey {
+			h.errorf(w, http.StatusUnauthorized,
+				"invalid or missing API key")
+			return
+		}
+	}
+
 	origin := r.Header.Get("Origin")
 
 	// --- Required headers ---
@@ -152,7 +172,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func setCORSHeaders(hdr http.Header, origin string) {
 	hdr.Set("Access-Control-Allow-Origin", origin)
 	hdr.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-	hdr.Set("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization")
+	hdr.Set("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Api-Key")
 	hdr.Set("Access-Control-Allow-Credentials", "true")
 	hdr.Set("Access-Control-Max-Age", "86400")
 	hdr.Set("Vary", "Origin")
@@ -187,6 +207,24 @@ func (h *Handler) errorf(w http.ResponseWriter, code int, format string, args ..
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+func (h *Handler) ipAllowed(ip string) bool {
+	if len(h.cfg.AllowedIPs) == 0 {
+		return true // No IP restrictions configured
+	}
+
+	for _, allowedIP := range h.cfg.AllowedIPs {
+		// Simple exact match (could be enhanced with CIDR support if needed)
+		if ip == allowedIP {
+			return true
+		}
+		// Support for basic prefix matching (e.g., "192.168.1.")
+		if strings.HasSuffix(allowedIP, ".") && strings.HasPrefix(ip, allowedIP) {
+			return true
+		}
+	}
+	return false
 }
 
 func realIP(r *http.Request) string {

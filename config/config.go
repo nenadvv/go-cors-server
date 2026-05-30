@@ -16,6 +16,8 @@ type Config struct {
 	RequiredHeaders []string
 	RemoveHeaders   []string
 	RateLimitPerMin int
+	APIKey          string
+	AllowedIPs      []string
 }
 
 // Load builds a Config from environment variables and an optional origins file.
@@ -27,9 +29,11 @@ type Config struct {
 //
 // Other environment variables:
 //
-//	HOST       - bind address (default: 0.0.0.0)
-//	PORT       - bind port (default: 3000)
-//	RATE_LIMIT - max requests per origin per minute (default: 60, 0 = disabled)
+//	HOST        - bind address (default: 0.0.0.0)
+//	PORT        - bind port (default: 3000)
+//	RATE_LIMIT  - max requests per origin per minute (default: 60, 0 = disabled)
+//	API_KEY     - required API key for authentication (optional but recommended)
+//	ALLOWED_IPS - comma-separated list of allowed IP addresses/CIDR ranges (optional)
 func Load() *Config {
 	host := envOr("HOST", "0.0.0.0")
 	port := envOr("PORT", "3000")
@@ -46,6 +50,13 @@ func Load() *Config {
 		}
 	}
 
+	apiKey := os.Getenv("API_KEY")
+
+	var allowedIPs []string
+	if raw := os.Getenv("ALLOWED_IPS"); raw != "" {
+		allowedIPs = splitTrim(raw, ",")
+	}
+
 	return &Config{
 		Host:            host,
 		Port:            port,
@@ -53,6 +64,8 @@ func Load() *Config {
 		RequiredHeaders: []string{"origin", "x-requested-with"},
 		RemoveHeaders:   []string{"cookie", "cookie2", "authorization"},
 		RateLimitPerMin: rateLimit,
+		APIKey:          apiKey,
+		AllowedIPs:      allowedIPs,
 	}
 }
 
